@@ -42,7 +42,7 @@ ast = [
     "tree-sitter-javascript>=0.21.0",
     "tree-sitter-go>=0.21.0",
 ]
-mcp-server = ["mcp>=1.0.0"]
+mcp-server = ["mcp>=1.0.0,<2.0.0"]
 all = ["contextly[ml,nlp,ast,mcp-server,image]"]
 dev = [
     "pytest>=8.0.0",
@@ -58,7 +58,7 @@ dev = [
     # Optional runtime extras required to lint and run the full test suite
     # (test_mcp_server.py imports `mcp`; test_code.py needs the tree-sitter
     # grammars; mypy strict needs `mcp` for FastMCP decorator types).
-    "mcp>=1.0.0",
+    "mcp>=1.0.0,<2.0.0",
     "tree-sitter>=0.22.0",
     "tree-sitter-python>=0.21.0",
     "tree-sitter-javascript>=0.21.0",

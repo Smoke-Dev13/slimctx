@@ -134,7 +134,6 @@ class GatewayStats:
                 "by_tool": by_tool,
             }
 
-
     def reset(self) -> None:
         """Clear all accumulated savings counters."""
         with self._lock:
