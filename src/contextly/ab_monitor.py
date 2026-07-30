@@ -190,6 +190,17 @@ class ABMonitor:
         self._total_tokens_saved: int = 0
         self._total_dollars_saved: float = 0.0
 
+    def reset(self) -> None:
+        """Zero all running counters and clear the A/B sample ring buffer."""
+        with self._lock:
+            self._total_requests = 0
+            self._total_compressed = 0
+            self._total_original_chars = 0
+            self._total_compressed_chars = 0
+            self._total_tokens_saved = 0
+            self._total_dollars_saved = 0.0
+            self._samples.clear()
+
     # ── Recording ─────────────────────────────────────────────────────────────
 
     def record_request(

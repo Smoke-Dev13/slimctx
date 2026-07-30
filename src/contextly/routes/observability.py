@@ -114,6 +114,20 @@ async def gateway_stats(gateway: GatewayStatsDep) -> JSONResponse:
     return JSONResponse(gateway.snapshot())
 
 
+@router.post("/stats/reset")
+async def reset_proxy_stats(ab_monitor: ABMonitorDep) -> JSONResponse:
+    """Reset all proxy compression counters and A/B sample ring buffer."""
+    ab_monitor.reset()
+    return JSONResponse({"ok": True})
+
+
+@router.post("/gateway-stats/reset")
+async def reset_gateway_stats(gateway: GatewayStatsDep) -> JSONResponse:
+    """Delete all rows from the shared gateway stats store."""
+    gateway.reset()
+    return JSONResponse({"ok": True})
+
+
 @router.get("/metrics")
 async def metrics() -> Response:
     """Prometheus text format exposition for scraping.
