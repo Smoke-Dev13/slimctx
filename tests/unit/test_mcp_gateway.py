@@ -49,23 +49,24 @@ def test_compress_payload_logs_have_ref_and_hint() -> None:
 async def test_gateway_forwards_tools_compresses_and_expands() -> None:
     import mcp.types as types
     from mcp.server import Server
-    from mcp.shared.memory import create_connected_server_and_client_session as connect
 
-    downstream: Server = Server("downstream")
+    from tests.unit._mcp_memory import create_connected_server_and_client_session as connect
 
-    @downstream.list_tools()
-    async def _lt() -> list[types.Tool]:
-        return [
-            types.Tool(
-                name="get_logs",
-                description="Return server logs",
-                inputSchema={"type": "object", "properties": {}},
-            )
-        ]
+    async def _lt(_ctx: object, _params: object) -> types.ListToolsResult:
+        return types.ListToolsResult(
+            tools=[
+                types.Tool(
+                    name="get_logs",
+                    description="Return server logs",
+                    inputSchema={"type": "object", "properties": {}},
+                )
+            ]
+        )
 
-    @downstream.call_tool()
-    async def _ct(name: str, arguments: dict[str, object]) -> list[types.ContentBlock]:
-        return [types.TextContent(type="text", text=_BIG_LOG)]
+    async def _ct(_ctx: object, _params: types.CallToolRequestParams) -> types.CallToolResult:
+        return types.CallToolResult(content=[types.TextContent(type="text", text=_BIG_LOG)])
+
+    downstream: Server = Server("downstream", on_list_tools=_lt, on_call_tool=_ct)
 
     store = CCRStore()
     async with connect(downstream) as down_session:
@@ -98,33 +99,42 @@ async def test_gateway_forwards_tools_compresses_and_expands() -> None:
 async def test_gateway_forwards_resources_and_prompts() -> None:
     import mcp.types as types
     from mcp.server import Server
-    from mcp.shared.memory import create_connected_server_and_client_session as connect
 
-    downstream: Server = Server("downstream")
+    from tests.unit._mcp_memory import create_connected_server_and_client_session as connect
 
-    @downstream.list_tools()
-    async def _lt() -> list[types.Tool]:
-        return []
+    async def _lt(_ctx: object, _params: object) -> types.ListToolsResult:
+        return types.ListToolsResult(tools=[])
 
-    @downstream.list_resources()
-    async def _lr() -> list[types.Resource]:
-        return [types.Resource(uri="file:///doc.txt", name="doc")]  # type: ignore[arg-type]
+    async def _lr(_ctx: object, _params: object) -> types.ListResourcesResult:
+        return types.ListResourcesResult(
+            resources=[types.Resource(uri="file:///doc.txt", name="doc")]  # type: ignore[arg-type]
+        )
 
-    @downstream.read_resource()
-    async def _rr(uri: types.AnyUrl) -> str:
-        return "the full document body"
+    async def _rr(
+        _ctx: object, params: types.ReadResourceRequestParams
+    ) -> types.ReadResourceResult:
+        return types.ReadResourceResult(
+            contents=[types.TextResourceContents(uri=params.uri, text="the full document body")]
+        )
 
-    @downstream.list_prompts()
-    async def _lp() -> list[types.Prompt]:
-        return [types.Prompt(name="greet", description="greeting")]
+    async def _lp(_ctx: object, _params: object) -> types.ListPromptsResult:
+        return types.ListPromptsResult(prompts=[types.Prompt(name="greet", description="greeting")])
 
-    @downstream.get_prompt()
-    async def _gp(name: str, arguments: dict[str, str] | None) -> types.GetPromptResult:
+    async def _gp(_ctx: object, _params: types.GetPromptRequestParams) -> types.GetPromptResult:
         return types.GetPromptResult(
             messages=[
                 types.PromptMessage(role="user", content=types.TextContent(type="text", text="hi"))
             ]
         )
+
+    downstream: Server = Server(
+        "downstream",
+        on_list_tools=_lt,
+        on_list_resources=_lr,
+        on_read_resource=_rr,
+        on_list_prompts=_lp,
+        on_get_prompt=_gp,
+    )
 
     store = CCRStore()
     async with connect(downstream) as down_session:
@@ -135,7 +145,7 @@ async def test_gateway_forwards_resources_and_prompts() -> None:
             resources = await gw.list_resources()
             assert [str(r.uri) for r in resources.resources] == ["file:///doc.txt"]
 
-            read = await gw.read_resource(types.AnyUrl("file:///doc.txt"))
+            read = await gw.read_resource("file:///doc.txt")
             assert read.contents[0].text == "the full document body"  # type: ignore[union-attr]
 
             prompts = await gw.list_prompts()

@@ -47,7 +47,7 @@ from contextly.firewall import SecretRedactor
 from contextly.injection import InjectionScanner
 
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 except ImportError as _err:  # pragma: no cover
     raise ImportError(
         "The 'mcp' package is required for MCP server mode. "
@@ -186,9 +186,9 @@ async def _retrieve(key: str, store: CCRStore) -> str:
     return original
 
 
-# ── FastMCP server ────────────────────────────────────────────────────────────
+# ── MCPServer ─────────────────────────────────────────────────────────────────
 
-mcp: FastMCP = FastMCP(
+mcp: MCPServer = MCPServer(
     "contextly",
     instructions=(
         "Contextly compresses context to reduce LLM token costs. "
