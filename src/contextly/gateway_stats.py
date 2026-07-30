@@ -47,6 +47,8 @@ class StatsRecorder(Protocol):
 
     def snapshot(self) -> dict[str, Any]: ...
 
+    def reset(self) -> None: ...
+
 
 def default_stats_path() -> str:
     """Shared stats file used by every gateway instance (and read by the proxy)."""
@@ -131,6 +133,18 @@ class GatewayStats:
                 "compression_ratio_mean": ratio,
                 "by_tool": by_tool,
             }
+
+
+    def reset(self) -> None:
+        """Clear all accumulated savings counters."""
+        with self._lock:
+            self._calls = 0
+            self._compressed_calls = 0
+            self._chars_before = 0
+            self._chars_after = 0
+            self._dollars_saved = 0.0
+            self._by_tool.clear()
+            self._started = time.time()
 
 
 def _label(server: str, tool: str) -> str:
@@ -246,3 +260,13 @@ class SQLiteStatsStore:
             "compression_ratio_mean": ratio,
             "by_tool": by_tool,
         }
+
+    def reset(self) -> None:
+        """Delete all rows from the shared stats table."""
+        with self._lock:
+            try:
+                self._conn.execute("DELETE FROM tool_stats")
+                self._conn.commit()
+            except sqlite3.Error:
+                logger.warning("gateway_stats_reset_failed", server=self._server)
+        self._started = time.time()

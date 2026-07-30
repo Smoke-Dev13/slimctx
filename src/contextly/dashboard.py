@@ -61,6 +61,11 @@ body{background:var(--bg);color:var(--fg);
 .price-row input:focus{outline:2px solid var(--blue);outline-offset:1px;}
 .uptime-badge{font-size:11px;color:var(--muted2);background:var(--card);
               border:1px solid var(--line);border-radius:20px;padding:3px 10px;}
+#reset-btn{font-size:11px;color:var(--muted);background:var(--card);
+           border:1px solid var(--line);border-radius:6px;padding:3px 10px;
+           cursor:pointer;transition:border-color .15s,color .15s;}
+#reset-btn:hover{border-color:var(--red);color:var(--red);}
+#reset-btn:active{opacity:.7;}
 .content{padding:24px 28px 48px;overflow-y:auto;}
 .hero{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:28px;}
 .hero-card{border-radius:var(--r);padding:20px 22px;position:relative;overflow:hidden;
@@ -189,6 +194,7 @@ td.r{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);}
         <input id="price" type="number" step="0.05" min="0" value="0.50"/>
       </div>
       <span class="uptime-badge" id="uptime2"></span>
+      <button id="reset-btn" title="Reset all counters">↺ Reset</button>
     </div>
   </div>
 
@@ -328,6 +334,13 @@ function showPage(page) {
 }
 document.querySelectorAll('.nav-item').forEach(n =>
   n.addEventListener('click', () => showPage(n.dataset.page)));
+document.getElementById('reset-btn').addEventListener('click', async () => {
+  await Promise.all([
+    fetch('/stats/reset', {method:'POST'}),
+    fetch('/gateway-stats/reset', {method:'POST'}),
+  ]);
+  tick();
+});
 
 const COLORS = ['#3fb950','#58a6ff','#e3b341','#7a8799','#f85149','#a371f7'];
 const history = { tokens: [] };
