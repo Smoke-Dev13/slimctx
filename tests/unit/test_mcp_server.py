@@ -2,7 +2,7 @@
 
 We test the underlying ``_compress`` / ``_retrieve`` helper functions directly,
 passing explicit CCRStore and ContentRouter instances for isolation.
-A smoke test verifies the module-level ``mcp`` FastMCP instance exists and
+A smoke test verifies the module-level ``mcp`` MCPServer instance exists and
 has the expected tools registered.
 """
 

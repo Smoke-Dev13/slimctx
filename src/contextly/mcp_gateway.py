@@ -26,7 +26,6 @@ Run it:
 
 from __future__ import annotations
 
-import base64
 import os
 import sys
 from pathlib import Path
@@ -34,7 +33,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 import structlog
-from pydantic import AnyUrl
 
 from contextly.ccr import CCRStore, SharedMemoryStore, default_shared_memory_path
 from contextly.compressors.base import Compressor
@@ -52,7 +50,6 @@ try:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     from mcp.server import Server
-    from mcp.server.lowlevel.helper_types import ReadResourceContents
     from mcp.server.stdio import stdio_server
 except ImportError as _err:  # pragma: no cover
     raise ImportError(
@@ -236,12 +233,11 @@ def build_gateway_server(
     so the gateway never advertises something it cannot serve. When *stats* is
     given, each tool call's before/after size is recorded for the live dashboard.
     """
-    server: Server = Server("contextly-gateway")
-    _model = model  # captured by _call_tool closure for cost estimation
+    _model = model  # captured by _on_call_tool closure for cost estimation
     expand_tool = types.Tool(
         name=_EXPAND_TOOL_NAME,
         description=_EXPAND_TOOL_DESCRIPTION,
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "ref": {"type": "string", "description": "The expand reference."},
@@ -251,13 +247,13 @@ def build_gateway_server(
         },
     )
 
-    @server.list_tools()
-    async def _list_tools() -> list[types.Tool]:
+    async def _on_list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:
         downstream = await session.list_tools()
-        return [*downstream.tools, expand_tool]
+        return types.ListToolsResult(tools=[*downstream.tools, expand_tool])
 
-    @server.call_tool()
-    async def _call_tool(name: str, arguments: dict[str, object]) -> types.CallToolResult:
+    async def _on_call_tool(_ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
+        name = params.name
+        arguments = params.arguments or {}
         if name == _EXPAND_TOOL_NAME:
             ref = str(arguments.get("ref", ""))
             contains = str(arguments.get("contains", ""))
@@ -267,7 +263,7 @@ def build_gateway_server(
                     content=[
                         types.TextContent(type="text", text=f"expand: ref '{ref}' not found.")
                     ],
-                    isError=True,
+                    is_error=True,
                 )
             content, matches = filter_original(original, contains)
             logger.info("gateway_expand", ref=ref, matches=matches)
@@ -337,40 +333,46 @@ def build_gateway_server(
             logger.info("gateway_uncompressed_sample", tool=name, chars=before, head=head)
         return types.CallToolResult(
             content=new_content,
-            structuredContent=result.structuredContent,
-            isError=bool(result.isError),
+            structured_content=result.structured_content,
+            is_error=bool(result.is_error),
         )
+
+    # mcp 2.0 wires request handlers through the Server constructor's on_* hooks
+    # (the decorator-based registration of mcp 1.x was removed). Resource/prompt
+    # hooks are attached only when forwarding, so the gateway advertises those
+    # capabilities exactly when the downstream does.
+    handlers: dict[str, Any] = {
+        "on_list_tools": _on_list_tools,
+        "on_call_tool": _on_call_tool,
+    }
 
     if forward_resources:
 
-        @server.list_resources()
-        async def _list_resources() -> list[types.Resource]:
-            return list((await session.list_resources()).resources)
+        async def _on_list_resources(_ctx: Any, _params: Any) -> types.ListResourcesResult:
+            return await session.list_resources()
 
-        @server.read_resource()
-        async def _read_resource(uri: AnyUrl) -> list[ReadResourceContents]:
-            result = await session.read_resource(uri)
-            out: list[ReadResourceContents] = []
-            for c in result.contents:
-                if isinstance(c, types.TextResourceContents):
-                    out.append(ReadResourceContents(content=c.text, mime_type=c.mimeType))
-                elif isinstance(c, types.BlobResourceContents):
-                    out.append(
-                        ReadResourceContents(content=base64.b64decode(c.blob), mime_type=c.mimeType)
-                    )
-            return out
+        async def _on_read_resource(
+            _ctx: Any, params: types.ReadResourceRequestParams
+        ) -> types.ReadResourceResult:
+            return await session.read_resource(params.uri)
+
+        handlers["on_list_resources"] = _on_list_resources
+        handlers["on_read_resource"] = _on_read_resource
 
     if forward_prompts:
 
-        @server.list_prompts()
-        async def _list_prompts() -> list[types.Prompt]:
-            return list((await session.list_prompts()).prompts)
+        async def _on_list_prompts(_ctx: Any, _params: Any) -> types.ListPromptsResult:
+            return await session.list_prompts()
 
-        @server.get_prompt()
-        async def _get_prompt(name: str, arguments: dict[str, str] | None) -> types.GetPromptResult:
-            return await session.get_prompt(name, arguments)
+        async def _on_get_prompt(
+            _ctx: Any, params: types.GetPromptRequestParams
+        ) -> types.GetPromptResult:
+            return await session.get_prompt(params.name, params.arguments)
 
-    return server
+        handlers["on_list_prompts"] = _on_list_prompts
+        handlers["on_get_prompt"] = _on_get_prompt
+
+    return Server("contextly-gateway", **handlers)
 
 
 def derive_server_name(command: str, args: list[str]) -> str:
